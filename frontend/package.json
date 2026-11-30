@@ -1,0 +1,12 @@
+{
+  "name": "resume-ai-frontend",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Frontend for resume_ai",
+  "scripts": {
+    "dev": "echo \"TODO: add dev server command\"",
+    "build": "echo \"TODO: add build command\"",
+    "test": "echo \"TODO: add test command\"",
+    "lint": "echo \"TODO: add lint command\""
+  }
+}

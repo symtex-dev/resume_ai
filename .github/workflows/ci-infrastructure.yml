@@ -1,0 +1,32 @@
+name: CI - Infrastructure
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - "infrastructure/**"
+      - ".github/workflows/ci-infrastructure.yml"
+  pull_request:
+    paths:
+      - "infrastructure/**"
+      - ".github/workflows/ci-infrastructure.yml"
+
+jobs:
+  validate:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: hashicorp/setup-terraform@v3
+
+      - name: Terraform fmt
+        run: terraform fmt -check -recursive infrastructure/terraform
+
+      - name: Terraform validate
+        working-directory: infrastructure/terraform
+        run: |
+          for dir in environments/*/; do
+            echo "Validating $dir"
+            terraform -chdir="$dir" init -backend=false -input=false
+            terraform -chdir="$dir" validate
+          done

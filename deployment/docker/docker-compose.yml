@@ -1,0 +1,18 @@
+name: resume-ai
+
+services:
+  backend:
+    build:
+      context: ../../backend
+    ports:
+      - "8000:8000"
+    environment:
+      - ENV=development
+
+  frontend:
+    build:
+      context: ../../frontend
+    ports:
+      - "3000:80"
+    depends_on:
+      - backend
