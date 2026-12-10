@@ -1,32 +1,188 @@
 name: CI - Infrastructure
 
 on:
-  push:
-    branches: [main]
-    paths:
-      - "infrastructure/**"
-      - ".github/workflows/ci-infrastructure.yml"
-  pull_request:
-    paths:
-      - "infrastructure/**"
-      - ".github/workflows/ci-infrastructure.yml"
+  workflow_dispatch:
+    inputs:
+      operations:
+        description:
+        required: true
+        default: apply
+        type: choice
+        options:
+          - init
+          - plan
+          - apply
+          - destory
+      unit:
+        description:
+        type: string
+        required: true
+        default:
+      confirm_destroy:
+        description:
+        type: string
+        required: false
+
+
+# OIDC token; Azure RBAC permissions must still be granted to the identity.
+permissions:
+  contents: read
+  id-token: write
+
+# Prevent overlapping staging infrastructure runs; queue rather than cancel.
+concurrency:
+  group: infrastructure-staging
+  cancel-in-progress: false
+
 
 jobs:
   validate:
     runs-on: ubuntu-latest
+
+    env:
+      TF_IN_AUTOMATION: "true"
+      TF_INPUT: "false"
+      TG_NON_INTERACTIVE: "true"
+      TG_TF_PATH: terraform
+      ARM_USE_OIDC: "true"
+      ARM_USE_AZUREAD: "true"
+      
+      DNS_RESOURCE_GROUP_NAME: ${{ secrets.DNS_RESOURCE_GROUP_NAME }}
+      ARM_CLIENT_ID: ${{ secrets.AZURE_CLIENT_ID }}
+      ARM_TENANT_ID: ${{ secrets.TENANT_ID }}
+      ARM_SUBSCRIPTION_ID: ${{ secrets.AZURE_RESOURCE_SUBSCRIPTION_ID }}
+      AZURE_CLIENT_ID: ${{ secrets.AZURE_CLIENT_ID }}
+      AZURE_TENANT_ID: ${{ secrets.TENANT_ID }}
+      AZURE_SUBSCRIPTION_ID: ${{ secrets.AZURE_SUBSCRIPTION_ID }}
+      AZURE_RESOURCE_SUBSCRIPTION_ID: ${{ secrets.AZURE_RESOURCE_SUBSCRIPTION_ID }}
+      AZURE_HUB_SUBSCRIPTION_ID: ${{ secrets.AZURE_HUB_SUBSCRIPTION_ID || secrets.AZURE_RESOURCE_SUBSCRIPTION_ID }}
+      CORS_ORIGINS: ${{ vars.CORS_ORIGINS }}
+      ACR_USERNAME: ${{ secrets.AZURE_ACR_USERNAME }}
+      ACR_PASSWORD: ${{ secrets.AZURE_ACR_PASSWORD }}
+      MODULES_READ_TOKEN: ${{ secrets.MODULES_READ_TOKEN }}
+      OPERATION: ${{ inputs.operation }}
+      UNIT: ${{ inputs.unit }}
+      CONFIRM_DESTROY: ${{ inputs.confirm_destroy }}
+
+
     steps:
       - uses: actions/checkout@v4
 
-      - uses: hashicorp/setup-terraform@v3
-
-      - name: Terraform fmt
-        run: terraform fmt -check -recursive infrastructure/terraform
-
-      - name: Terraform validate
-        working-directory: infrastructure/terraform
+      - name: Validate operation and directory
+        env:
+          DEFAULT_BRANCH: ${{ github.event.repository.default_branch }}
         run: |
-          for dir in environments/*/; do
-            echo "Validating $dir"
-            terraform -chdir="$dir" init -backend=false -input=false
-            terraform -chdir="$dir" validate
-          done
+          set -euo pipefail
+          case "$OPERATION" in
+            init|plan|apply|destroy) ;;
+            *) echo "::error::Unsupported operation."; exit 1 ;;
+          esac
+          if [[ ( "$OPERATION" == apply || "$OPERATION" == destroy ) && "$GITHUB_REF" != "refs/heads/$DEFAULT_BRANCH" ]]; then
+            echo "::error::Apply and destroy must run from the default branch."
+            exit 1
+          fi
+          if [[ ! "$UNIT" =~ ^[a-zA-Z0-9_./-]+$ ]]; then
+            echo "::error::Directory contains unsupported characters."
+            exit 1
+          fi
+          live="$(realpath -e infrastructure/terragrunt/live)"
+          if ! unit="$(realpath -e -- "$live/$UNIT")"; then
+            echo "::error::Select an existing directory within live."
+            exit 1
+          fi
+          if [[ ! -d "$unit" || ( "$unit" != "$live" && "$unit" != "$live/"* ) ]]; then
+            echo "::error::Select an existing directory within live."
+            exit 1
+          fi
+          canonical="${unit#"$live/"}"
+          if [[ "$unit" == "$live" ]]; then
+            canonical=.
+          fi
+          if [[ "$UNIT" != "$canonical" || "/$UNIT/" == *"/.terragrunt-cache/"* || "/$UNIT/" == *"/.terraform/"* || "/$UNIT/" == *"/.git/"* ]]; then
+            echo "::error::Use a canonical source directory without trailing slashes, dot segments, or cache directories."
+            exit 1
+          fi
+          find "$unit" -type d \( -name .terragrunt-cache -o -name .terraform -o -name .git \) -prune \
+            -o -type f -name terragrunt.hcl -print0 > "$RUNNER_TEMP/terragrunt-units"
+          if [[ ! -s "$RUNNER_TEMP/terragrunt-units" ]]; then
+            echo "::error::No terragrunt.hcl found in the selected directory or its children."
+            exit 1
+          fi
+          run_all=true
+          if [[ -f "$unit/terragrunt.hcl" ]]; then
+            run_all=false
+          fi
+          if [[ "$OPERATION" == destroy ]]; then
+            if [[ "$run_all" == true ]]; then
+              echo "::error::Destroy requires a single unit with its own terragrunt.hcl."
+              exit 1
+            fi
+            if [[ "$CONFIRM_DESTROY" != "$UNIT" ]]; then
+              echo "::error::Destroy confirmation must exactly match the unit directory."
+              exit 1
+            fi
+          fi
+          run_migrations=false
+          migration="$live/staging/migration/terragrunt.hcl"
+          if [[ "$OPERATION" == apply ]] && \
+            { [[ "$run_all" == false && "$unit/terragrunt.hcl" == "$migration" ]] || \
+              { [[ "$run_all" == true ]] && grep -Fxzq -- "$migration" "$RUNNER_TEMP/terragrunt-units"; }; }; then
+            run_migrations=true
+          fi
+          {
+            echo "TG_WORKING_DIR=$unit"
+            echo "TG_RUN_ALL=$run_all"
+            echo "RUN_MIGRATIONS=$run_migrations"
+          } >> "$GITHUB_ENV"
+
+
+            # Install the pinned Terraform CLI used to initialize and operate modules.
+      - name: Set up Terraform
+        uses: hashicorp/setup-terraform@v3
+        with:
+          terraform_version: "1.13.3"
+          terraform_wrapper: false
+
+      # Install the pinned Terragrunt CLI used to orchestrate staging units.
+      - name: Set up Terragrunt
+        uses: autero1/action-terragrunt@v3
+        with:
+          terragrunt-version: "0.93.0"
+
+      - name: Sign in to Azure using OIDC
+        uses: azure/login@v2
+        with:
+          client-id: ${{ secrets.AZURE_CLIENT_ID }}
+          tenant-id: ${{ secrets.TENANT_ID }}
+          subscription-id: ${{ secrets.AZURE_RESOURCE_SUBSCRIPTION_ID }}
+
+      - name: Run selected Terragrunt operation
+        run: |
+          set -euo pipefail
+          args=(--working-dir "$TG_WORKING_DIR" --non-interactive)
+          if [[ "$TG_RUN_ALL" == true ]]; then
+            args+=(--all --queue-exclude-external)
+          fi
+          terragrunt run "${args[@]}" -- init -input=false
+          if [[ "$OPERATION" == init ]]; then
+            exit 0
+          fi
+          terragrunt run "${args[@]}" -- validate
+          case "$OPERATION" in
+            plan)
+              terragrunt run "${args[@]}" -- plan -input=false
+              ;;
+            apply)
+              terragrunt run "${args[@]}" -- apply -input=false -auto-approve
+              ;;
+            destroy)
+              terragrunt run "${args[@]}" -- plan -destroy -input=false -out=ci-destroy.tfplan
+              terragrunt run "${args[@]}" -- apply -input=false ci-destroy.tfplan
+              ;;
+            *)
+              echo "::error::Unsupported operation."
+              exit 1
+              ;;
+          esac
+
+      
