@@ -47,7 +47,7 @@ jobs:
       ARM_USE_OIDC: "true"
       ARM_USE_AZUREAD: "true"
       
-      DNS_RESOURCE_GROUP_NAME: ${{ secrets.DNS_RESOURCE_GROUP_NAME }}
+      # DNS_RESOURCE_GROUP_NAME: ${{ secrets.DNS_RESOURCE_GROUP_NAME }}
       ARM_CLIENT_ID: ${{ secrets.AZURE_CLIENT_ID }}
       ARM_TENANT_ID: ${{ secrets.TENANT_ID }}
       ARM_SUBSCRIPTION_ID: ${{ secrets.AZURE_RESOURCE_SUBSCRIPTION_ID }}
@@ -56,10 +56,10 @@ jobs:
       AZURE_SUBSCRIPTION_ID: ${{ secrets.AZURE_SUBSCRIPTION_ID }}
       AZURE_RESOURCE_SUBSCRIPTION_ID: ${{ secrets.AZURE_RESOURCE_SUBSCRIPTION_ID }}
       AZURE_HUB_SUBSCRIPTION_ID: ${{ secrets.AZURE_HUB_SUBSCRIPTION_ID || secrets.AZURE_RESOURCE_SUBSCRIPTION_ID }}
-      CORS_ORIGINS: ${{ vars.CORS_ORIGINS }}
-      ACR_USERNAME: ${{ secrets.AZURE_ACR_USERNAME }}
-      ACR_PASSWORD: ${{ secrets.AZURE_ACR_PASSWORD }}
-      MODULES_READ_TOKEN: ${{ secrets.MODULES_READ_TOKEN }}
+      # CORS_ORIGINS: ${{ vars.CORS_ORIGINS }}
+      # ACR_USERNAME: ${{ secrets.AZURE_ACR_USERNAME }}
+      # # ACR_PASSWORD: ${{ secrets.AZURE_ACR_PASSWORD }}
+      # MODULES_READ_TOKEN: ${{ secrets.MODULES_READ_TOKEN }}
       OPERATION: ${{ inputs.operation }}
       UNIT: ${{ inputs.unit }}
       CONFIRM_DESTROY: ${{ inputs.confirm_destroy }}
@@ -146,7 +146,7 @@ jobs:
         with:
           client-id: ${{ secrets.AZURE_CLIENT_ID }}
           tenant-id: ${{ secrets.TENANT_ID }}
-          subscription-id: ${{ secrets.AZURE_RESOURCE_SUBSCRIPTION_ID }}
+          subscription-id: ${{ secrets.AZURE_BLOB_STORAGE_SUBSCRIPTION_ID }}
 
       - name: Run selected Terragrunt operation
         run: |

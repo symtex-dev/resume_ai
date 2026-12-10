@@ -8,7 +8,7 @@ locals {
     # Default Azure region; units may override it (e.g. the websites).
     location              = "uksouth"
     # Subscription holding the Terraform state storage account (backend only).
-    subscription_id       = get_env("AZURE_SUBSCRIPTION_ID")
+    subscription_id       = get_env("AZURE_BLOB_STORAGE_SUBSCRIPTION_ID")
     # Subscription where workload resources are created (AzureRM provider).
     resource_subscription_id       = get_env("AZURE_RESOURCE_SUBSCRIPTION_ID")
     # Base Git URL of the shared Terraform modules; units append a module path.
