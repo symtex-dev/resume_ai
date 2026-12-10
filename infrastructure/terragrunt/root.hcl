@@ -68,6 +68,8 @@ provider "azurerm" {
 
   subscription_id = "${local.resource_subscription_id}"
 
+  storage_use_azuread = true
+
   resource_providers_to_register = [
     "Microsoft.App",
     "Microsoft.OperationalInsights",
