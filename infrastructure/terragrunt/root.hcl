@@ -16,7 +16,7 @@ locals {
     
     resource_group_name  = "SMTX-CRITICAL"
     storage_account_name = "smtxtfstatestorage"
-    container_name = "smtx-resumeai"
+    container_name = "smtx-resume-ai-container"
 
     
 
