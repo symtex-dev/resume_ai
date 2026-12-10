@@ -34,9 +34,9 @@ generate "backend" {
   contents = <<EOF
 terraform {
   backend "azurerm" {
-    resource_group_name  = "${resource_group_name}"
-    storage_account_name = "${storage_account_name}"
-    container_name       = "${container_name}"
+    resource_group_name  = "${local.resource_group_name}"
+    storage_account_name = "${local.storage_account_name}"
+    container_name       = "${local.container_name}"
     key                  = "${path_relative_to_include()}.tfstate"
 
     use_azuread_auth = true

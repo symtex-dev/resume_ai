@@ -3,16 +3,16 @@ name: CI - Infrastructure
 on:
   workflow_dispatch:
     inputs:
-      operations:
+      operation:
         description:
         required: true
-        default: apply
+        default: plan
         type: choice
         options:
           - init
           - plan
           - apply
-          - destory
+          - destroy
       unit:
         description:
         type: string
@@ -85,7 +85,7 @@ jobs:
             echo "::error::Directory contains unsupported characters."
             exit 1
           fi
-          live="$(realpath -e infrastructure/terragrunt/live)"
+          live="$(realpath -e infrastructure/terragrunt)"
           if ! unit="$(realpath -e -- "$live/$UNIT")"; then
             echo "::error::Select an existing directory within live."
             exit 1
@@ -122,17 +122,9 @@ jobs:
               exit 1
             fi
           fi
-          run_migrations=false
-          migration="$live/staging/migration/terragrunt.hcl"
-          if [[ "$OPERATION" == apply ]] && \
-            { [[ "$run_all" == false && "$unit/terragrunt.hcl" == "$migration" ]] || \
-              { [[ "$run_all" == true ]] && grep -Fxzq -- "$migration" "$RUNNER_TEMP/terragrunt-units"; }; }; then
-            run_migrations=true
-          fi
           {
             echo "TG_WORKING_DIR=$unit"
             echo "TG_RUN_ALL=$run_all"
-            echo "RUN_MIGRATIONS=$run_migrations"
           } >> "$GITHUB_ENV"
 
 
